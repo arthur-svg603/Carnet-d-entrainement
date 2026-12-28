@@ -1,0 +1,133 @@
+package fr.carnet.entrainement;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.AtomicFile;
+import android.webkit.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import org.json.*;
+
+public class MainActivity extends Activity {
+    private static final int ACCES = 1, SAUVER = 2, OUVRIR = 3;
+    private WebView w;
+    private String aSauver;
+    private String[] attente; // lecture mise de côté pendant la demande d'autorisation
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        w = new WebView(this);
+        w.setBackgroundColor(getColor(R.color.fond));
+        w.getSettings().setJavaScriptEnabled(true);
+        w.getSettings().setDomStorageEnabled(true);
+        w.getSettings().setTextZoom(100);
+        w.addJavascriptInterface(new Pont(), "Android");
+        w.setWebViewClient(new WebViewClient() {
+            // Seule la page de l'app a accès au pont : aucune autre ne s'ouvre ici
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+        });
+        w.loadUrl("file:///android_asset/index.html");
+        setContentView(w);
+        explique(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); explique(i); }
+
+    private void explique(Intent i) {
+        if (i == null || !"android.intent.action.VIEW_PERMISSION_USAGE".equals(i.getAction())) return;
+        new AlertDialog.Builder(this).setTitle("Tes données restent ici")
+            .setMessage("Le carnet lit tes pas, ton sommeil, tes calories, ton cœur, ton poids et tes courses pour les afficher. Il ne modifie rien dans Santé Connect et n'a pas accès à Internet : rien ne quitte ton téléphone, sauf si tu crées toi-même une sauvegarde ou si la sauvegarde Google de ton téléphone est activée.")
+            .setPositiveButton("Compris", null).show();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        w.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d)d.close();return !!d})()", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
+    }
+
+    private void repond(String id, JSONObject o) {
+        runOnUiThread(() -> w.evaluateJavascript("carnetReponse(" + JSONObject.quote(id) + "," + o + ")", null));
+    }
+
+    private void erreur(String id, String code) {
+        try { repond(id, new JSONObject().put("erreur", code)); } catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    private void lire(String id, String debut, String fin) {
+        new Thread(() -> {
+            try { repond(id, new Sante(this).lire(LocalDate.parse(debut), LocalDate.parse(fin))); }
+            catch (Exception e) { android.util.Log.w("Carnet", e); erreur(id, "lecture"); }
+        }).start();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code != ACCES || attente == null) return;
+        String[] a = attente; attente = null;
+        if (Sante.unAcces(this)) lire(a[0], a[1], a[2]); else erreur(a[0], "refus");
+    }
+
+    @Override protected void onActivityResult(int code, int res, Intent i) {
+        Uri u = res == RESULT_OK && i != null ? i.getData() : null;
+        if (code == SAUVER) {
+            String s = aSauver; aSauver = null;
+            if (u == null || s == null) { erreur("sauver", "annule"); return; }
+            try (OutputStream o = getContentResolver().openOutputStream(u, "wt")) { o.write(s.getBytes(StandardCharsets.UTF_8)); repond("sauver", new JSONObject()); }
+            catch (Exception e) { erreur("sauver", "ecriture"); }
+        } else if (code == OUVRIR) {
+            if (u == null) { erreur("ouvrir", "annule"); return; }
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] t = new byte[8192];
+                for (int n; (n = in.read(t)) > 0; ) { o.write(t, 0, n); if (o.size() > 20_000_000) throw new IOException("trop gros"); }
+                repond("ouvrir", new JSONObject().put("texte", o.toString("UTF-8")));
+            } catch (Exception e) { erreur("ouvrir", "lecture"); }
+        }
+    }
+
+    /** Ce que la page peut demander au téléphone. */
+    private class Pont {
+        private final AtomicFile f = new AtomicFile(new File(getFilesDir(), "carnet.json"));
+
+        /** « absent » si rien n'a jamais été écrit, « illisible » en cas de panne : la page ne doit alors rien écraser. */
+        @JavascriptInterface public synchronized String charger() {
+            try { return new String(f.readFully(), StandardCharsets.UTF_8); }
+            catch (FileNotFoundException e) { return "absent"; }
+            catch (IOException e) { return "illisible"; }
+        }
+
+        @JavascriptInterface public synchronized boolean ecrire(String s) {
+            FileOutputStream o = null;
+            try { o = f.startWrite(); o.write(s.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); return true; }
+            catch (IOException e) { f.failWrite(o); return false; }
+        }
+
+        @JavascriptInterface public void sante(String id, String debut, String fin, boolean demander) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT < 34) erreur(id, "version");
+                else if (demander && !tous()) {
+                    if (attente != null) erreur(attente[0], "refus");
+                    attente = new String[]{id, debut, fin};
+                    requestPermissions(Sante.ACCES, ACCES);
+                } else if (Sante.unAcces(MainActivity.this)) lire(id, debut, fin);
+                else erreur(id, "refus");
+            });
+        }
+
+        private boolean tous() { for (String p : Sante.ACCES) if (!Sante.permis(MainActivity.this, p)) return false; return true; }
+
+        @JavascriptInterface public void sauver(String s, String nom) {
+            runOnUiThread(() -> {
+                aSauver = s;
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, nom), SAUVER);
+            });
+        }
+
+        @JavascriptInterface public void ouvrir() {
+            runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), OUVRIR));
+        }
+    }
+}

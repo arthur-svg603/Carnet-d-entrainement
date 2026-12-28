@@ -1,0 +1,41 @@
+"""Parcours complet de la page avec un téléphone simulé."""
+import asyncio,json,pathlib,datetime as D
+from playwright.async_api import async_playwright
+T=D.date.today();d=lambda n:(T-D.timedelta(n)).isoformat()
+jours=[dict(id=d(i),steps=9000+i*300,kcal=2500+i*20,sleepSecs=27000-i*300,restingHR=52,weight=80.5) for i in range(1,10)]+[dict(id=d(0),steps=3210,kcal=1400,sleepSecs=26000)]
+R=dict(jours=jours,courses=[dict(id='u1',type='Run',date=d(2)+'T18:00',start_date_local=d(2)+'T18:00',duration_sec=1800,distance_m=5100,calories=430)])
+# Le disque simulé est window.name : il survit au rechargement et s'écrit aussitôt, contrairement à localStorage. L'autorisation donnée survit aussi
+FAUX='''window.J=[];window.PERMIS=!!window.name;window.VER=34;window.KO=false;
+window.Android={charger:()=>window.name||'absent',ecrire:s=>{if(KO)return false;window.name=s;return true},
+sante:(id,a,b,q)=>{J.push([a,b,q]);if(q)PERMIS=true;setTimeout(()=>carnetReponse(id,VER<34?{erreur:'version'}:PERMIS?%s:{erreur:'refus'}),5)},
+sauver:(s,n)=>{window.FICHIER=s;window.NOM=n;setTimeout(()=>carnetReponse('sauver',{}),5)},ouvrir:()=>setTimeout(()=>carnetReponse('ouvrir',window.CHOIX?{texte:CHOIX}:{erreur:'annule'}),5)};'''%json.dumps(R)
+async def main():
+  async with async_playwright() as p:
+    b=await p.chromium.launch();c=await b.new_context(viewport=dict(width=390,height=844),locale='fr-FR',color_scheme='dark');g=await c.new_page()
+    g.on('pageerror',lambda e:print('PAGEERROR',e));res=[];g.on('request',lambda r:res.append(r.url))
+    await g.add_init_script(FAUX);U=(pathlib.Path(__file__).parent.parent/'assets/index.html').as_uri()
+    await g.goto(U);await g.wait_for_timeout(200)
+    assert await g.is_hidden('#etat');x=await g.inner_text('#t-journee .g-etat');print(x);assert 'non autorisée' in x
+    await g.click('#t-journee .g-maj');await g.wait_for_timeout(150);x=await g.inner_text('#t-journee .g-etat');print(x);assert '210 pas' in x
+    x=(await g.inner_text('#j-tuiles')).replace('\n',' ');print(x);assert 'ta montre' in x and '7 h 13' in x
+
+    # séance, puis redémarrage : rien n'est perdu
+    await g.click('nav [data-t=seance]');await g.click('[data-choix=""]');await g.fill('#ch-q','dips');await g.click('#res [data-nom="Dips lestés"]');await g.fill('#k0-0','10');await g.fill('#n0-0','8');await g.click('#f-ok');await g.wait_for_timeout(80)
+    await g.goto(U);await g.wait_for_timeout(150);await g.click('nav [data-t=semaine]');x=await g.inner_text('#liste');assert 'Dips lestés' in x and '5,1 km' in x and 'montre' in x,x
+    # écriture impossible : saisie gardée
+    await g.evaluate('KO=true');await g.click('nav [data-t=seance]');await g.click('[data-type=mma]');await g.click('#f-ok');await g.wait_for_timeout(50);assert 'gardée' in await g.inner_text('#f-err');await g.evaluate('KO=false')
+    # sauvegarde, fichier refusé, restauration
+    await g.click('#roue');await g.click('#co-s');await g.wait_for_timeout(50);assert 'créée' in await g.inner_text('#co-m');f=await g.evaluate('FICHIER');print(await g.evaluate('NOM'))
+    for mauvais in('{}','pas du json','{"format":"carnet-entrainement","version":1,"docs":{"seances/a":{"type":"muscu","date":"2026-01-01"}}}'):
+        await g.evaluate('x=>CHOIX=x',mauvais);await g.click('#co-r');await g.wait_for_timeout(50);assert "n'est pas une sauvegarde" in await g.inner_text('#co-m')
+    n=json.loads(f);n['docs']['seances/z']={'type':'mma','date':d(1)};await g.evaluate('x=>CHOIX=x',json.dumps(n));await g.click('#co-r');await g.wait_for_timeout(50);x=await g.inner_text('#co-m');print(x);assert '2 séances' in x
+    await g.locator('#copie').scroll_into_view_if_needed();await g.click('#co-oui');await g.wait_for_timeout(250);await g.click('nav [data-t=semaine]');assert 'MMA' in await g.inner_text('#liste')
+    # fichier abîmé : l'app n'écrase rien
+    await g.evaluate("window.name='{abime'");await g.goto(U);await g.wait_for_timeout(150);print(await g.inner_text('#etat'));assert 'illisibles' in await g.inner_text('#etat')
+    await g.click('nav [data-t=seance]');await g.click('[data-type=mma]');await g.click('#f-ok');await g.wait_for_timeout(50);assert await g.evaluate("window.name")=='{abime'
+    await g.click('#roue');await g.evaluate('x=>CHOIX=x',f);await g.click('#co-r');await g.wait_for_timeout(50);await g.click('#co-oui');await g.wait_for_timeout(250);assert await g.is_hidden('#etat')
+    # Android 13
+    await g.evaluate('VER=33');await g.click('#t-journee .g-maj');await g.wait_for_timeout(80);print(await g.inner_text('#t-journee .g-etat'))
+    dehors=[u for u in res if not u.startswith('file:')];assert not dehors,dehors;assert await g.evaluate("document.fonts.check('600 20px Prompt')")
+    print('OK');await b.close()
+asyncio.run(main())

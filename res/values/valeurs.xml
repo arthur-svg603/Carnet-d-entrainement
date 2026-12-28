@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom">Carnet</string>
+    <color name="fond">#FFFFFF</color>
+    <color name="icone_fond">#311131</color>
+    <bool name="barreClaire">true</bool>
+    <style name="Carnet" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:windowLightStatusBar">@bool/barreClaire</item>
+        <item name="android:windowLightNavigationBar">@bool/barreClaire</item>
+    </style>
+</resources>

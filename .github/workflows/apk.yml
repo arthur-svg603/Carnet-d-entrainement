@@ -1,0 +1,48 @@
+name: Fabriquer l'app
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: apk
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Outils Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Vérifier la page
+        run: |
+          python3 prepare.py
+          pip install -q playwright==1.49.1 && python3 -m playwright install --with-deps chromium > /dev/null
+          python3 tests/page.py
+      - name: Compiler et signer
+        env:
+          CLE_B64: ${{ secrets.CLE_B64 }}
+          MDP: ${{ secrets.MDP }}
+        run: |
+          export CLE="$RUNNER_TEMP/cle.p12"
+          if [ -n "$CLE_B64" ] && [ -n "$MDP" ]; then
+            echo "$CLE_B64" | base64 -d > "$CLE"
+            echo "PUBLIER=oui" >> "$GITHUB_ENV"
+          else
+            # Une app signée par une clé jetable ne pourrait jamais être mise à jour : on compile, sans publier
+            echo "::warning::Secrets CLE_B64 et MDP absents : compilation de contrôle, rien n'est publié."
+            export MDP=controle
+            keytool -genkeypair -keystore "$CLE" -storetype PKCS12 -storepass "$MDP" -alias carnet -keyalg RSA -keysize 2048 -validity 2 -dname CN=Controle
+          fi
+          ./build.sh
+          rm -f "$CLE"
+      - name: Publier
+        if: env.PUBLIER == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.$VERSION" carnet.apk --target "$GITHUB_SHA" --title "Carnet 1.$VERSION" --notes "Télécharge carnet.apk ci-dessous, puis ouvre-le sur ton téléphone. Tes données sont gardées si tu as déjà l'app."
