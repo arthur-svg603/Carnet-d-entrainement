@@ -24,14 +24,42 @@ const doc=p=>({id:p.split('/')[1],onSnapshot:abonne(()=>fige(p,docs[p])),
   delete:async()=>{const n={...docs};delete n[p];ecris(n)}});
 const collection=c=>{const q={orderBy:()=>q,limit:()=>q,doc:()=>doc(c+'/'+crypto.randomUUID()),onSnapshot:abonne(()=>liste(c))};return q};
 
+// --- Garmin, facultatif : complète Santé Connect avec la clé personnelle de l'utilisateur
+const GAR='carnet-garmin-direct',lie=!!A?.garminLie();let garVu=0,gar={};
+try{gar=JSON.parse(localStorage.getItem(GAR))||{}}catch{}
+const SOUCI={cle:'ta clé a expiré ou a été supprimée. Remplace-la dans les paramètres.',reseau:'pas de connexion Internet.',limite:'trop de lectures. Réessaie plus tard.'};
+async function lisGarmin(fin,force){ // garde les anciennes valeurs : hors ligne, rien ne disparaît
+  if(!force&&Date.now()-garVu<6e5)return;
+  const id='g'+ ++nReq,o=await demande(id,()=>A.garminLire(id,fin)),n={},pose=(d,v)=>{if(/^\d{4}-\d\d-\d\d$/.test(d))for(const k in v)if(typeof v[k]==='number')(n[d]??={})[k]=v[k]};
+  const l=x=>Array.isArray(x)?x:[];
+  for(const x of l(o.resumes?.data))pose(x.calendarDate,{steps:x.movement?.steps?.value,kcal:x.calories?.burnedTotal,restingHR:x.heartRate?.restingValue});
+  for(const x of l(o.sommeil).flatMap(l))pose(x.calendarDate,{sleepSecs:x.sleepTimeSeconds,sleepScore:x.sleepScores?.overall?.value});
+  for(const x of l(o.vfc).flatMap(y=>l(y?.hrvSummaries)))pose(x.calendarDate,{hrv:x.lastNightAvg});
+  gar={...gar,...n};garVu=Date.now();try{localStorage.setItem(GAR,JSON.stringify(gar))}catch{}
+}
+async function mesures(i,force){
+  if(!A)throw{code:'sans_telephone'};
+  let refus=null;const id='s'+ ++nReq;der=null;claude.souci='';
+  try{der=await demande(id,()=>A.sante(id,i.oldest,i.newest,force))}catch(x){refus=x}
+  if(lie)try{await lisGarmin(i.newest,force)}catch(x){claude.souci=' Garmin : '+(SOUCI[x.code]||'lecture impossible pour l\'instant.')}
+  const jours=new Map((der?.jours||[]).map(x=>[x.id,x]));
+  if(lie)for(const[d,g]of Object.entries(gar)){
+    const h=jours.get(d);
+    // Jour en cours : le total de Garmin s'arrête à la dernière synchronisation, celui de Santé Connect est complété jusqu'à maintenant
+    jours.set(d,{id:d,...h,...g,...(d===i.newest&&h?.kcal!=null?{kcal:h.kcal}:g.kcal!=null?{trou:0}:{})});
+  }
+  if(refus&&!(lie&&jours.size))throw refus;
+  return[...jours.values()];
+}
+
 // --- Santé Connect, présenté comme le connecteur d'origine
 let der=null;
 const mcp={callTool:async(_,outil,i,opt)=>{
   if(outil==='clear_athlete_cache')return{payload:{}};
-  if(outil==='get_wellness_data'){if(!A)throw{code:'sans_telephone'};const id='s'+ ++nReq;der=await demande(id,()=>A.sante(id,i.oldest,i.newest,!!opt?.cache?.refresh));return{payload:der.jours}}
+  if(outil==='get_wellness_data')return{payload:await mesures(i,!!opt?.cache?.refresh)};
   return{payload:(der?.courses||[]).filter(x=>x.date.slice(0,10)>=i.oldest)};
 }};
-window.claude={use:async n=>n==='mcp'?mcp:n==='db'&&docs?{doc,collection}:null};
+window.claude={lie,souci:'',use:async n=>n==='mcp'?mcp:n==='db'&&docs?{doc,collection}:null};
 
 // --- Sauvegarde et restauration
 function lisDocs(t){
@@ -52,9 +80,34 @@ carte.innerHTML=`<h3>Sauvegarde</h3><p class="soft">Tes données sont seulement 
 <div class="two"><button type="button" id="co-s">Sauvegarder</button><button type="button" id="co-r">Restaurer</button></div>
 <p class="soft" id="co-m" role="status"></p><div class="two" id="co-c" hidden><button type="button" id="co-non">Annuler</button><button type="button" class="go" id="co-oui">Remplacer</button></div>`;
 document.getElementById('dico').before(carte);
+const cg=document.createElement('div');cg.className='carte';cg.id='garmin';cg.hidden=!A;
+cg.innerHTML=`<h3>Garmin (facultatif)</h3>`+(lie?`<p class="soft">Ton compte est relié. Score de sommeil, VFC et fréquence cardiaque de repos viennent directement de Garmin.</p><button type="button" id="ga-non">Retirer ma clé</button>`
+:`<p class="soft">Ajoute ton score de sommeil, ta VFC et ta fréquence cardiaque de repos, que Garmin n'envoie pas à Santé Connect.</p>
+<ol class="soft" style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Ouvre la page de Garmin et connecte-toi.</li><li>Choisis <b>Create Key</b>, lis les conditions, puis choisis une durée. Un an est le maximum.</li><li>Copie la clé. Garmin ne l'affiche qu'une fois.</li><li>Colle-la ici.</li></ol>
+<button type="button" id="ga-page">Ouvrir la page de Garmin</button>
+<label>Ma clé Garmin<input id="ga-cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<button type="button" class="go" id="ga-ok">Relier mon compte</button>`)+`<p class="soft" id="ga-m" role="status"></p>
+<p class="soft">Ta clé est personnelle : ne la donne à personne. Elle reste dans ce téléphone, n'est envoyée qu'à Garmin et n'est pas dans tes sauvegardes. Cette app n'est pas liée à Garmin.</p>`;
+carte.before(cg);
 const E=i=>document.getElementById(i),dit=t=>E('co-m').textContent=t;let prete=null;
 const fin=()=>{prete=null;E('co-c').hidden=true};
 if(!A)carte.hidden=true;
+if(lie)E('ga-non').onclick=()=>{A.garminRetirer();try{localStorage.removeItem(GAR);localStorage.removeItem('carnet-garmin')}catch{}location.reload()};
+else if(A){
+  const m=t=>E('ga-m').textContent=t;
+  E('ga-page').onclick=()=>A.garminPage();
+  E('ga-ok').onclick=async()=>{
+    const c=E('ga-cle').value.replace(/\s/g,'');if(!c)return m('Colle d\'abord ta clé.');
+    E('ga-ok').disabled=true;m('Connexion à Garmin…');
+    try{
+      await demande('cle',()=>A.garminConnecter('cle',c));E('ga-cle').value='';
+      const r=docs?.['reglages/app']||{},k=r.constantes||['sommeil','vfc'];
+      if(docs&&!k.includes('score'))try{ecris({...docs,'reglages/app':{...r,constantes:[...k,'score']}})}catch{} // la case reste activable à la main
+      location.reload();
+    }catch(x){m(x.code==='cle'?'Garmin refuse cette clé. Vérifie que tu l\'as copiée en entier, ou crées-en une nouvelle.':'Connexion impossible : '+(SOUCI[x.code]||'réessaie dans un instant.'))}
+    E('ga-ok').disabled=false;
+  };
+}
 E('co-s').onclick=async()=>{
   fin();if(!docs)return dit('Tes données sont illisibles : rien à sauvegarder.');const d=new Date(),nom=`carnet-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
   try{await demande('sauver',()=>A.sauver(texte(docs),nom));dit('Sauvegarde créée.')}catch(x){dit(x.code==='annule'?'':'La sauvegarde a échoué. Essaie un autre dossier.')}

@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setTextZoom(100);
+        w.getSettings().setBlockNetworkLoads(true); // la page n'a pas accès à Internet, seule la classe Garmin l'a
         w.addJavascriptInterface(new Pont(), "Android");
         w.setWebViewClient(new WebViewClient() {
             // Seule la page de l'app a accès au pont : aucune autre ne s'ouvre ici
@@ -41,7 +42,7 @@ public class MainActivity extends Activity {
     private void explique(Intent i) {
         if (i == null || !"android.intent.action.VIEW_PERMISSION_USAGE".equals(i.getAction())) return;
         new AlertDialog.Builder(this).setTitle("Tes données restent ici")
-            .setMessage("Le carnet lit tes pas, ton sommeil, tes calories, ton cœur, ton poids et tes courses pour les afficher. Il ne modifie rien dans Santé Connect et n'a pas accès à Internet : rien ne quitte ton téléphone, sauf si tu crées toi-même une sauvegarde ou si la sauvegarde Google de ton téléphone est activée.")
+            .setMessage("Le carnet lit tes pas, ton sommeil, tes calories, ton cœur, ton poids et tes courses pour les afficher. Il ne modifie rien dans Santé Connect et n'envoie ces données à personne. Il ne contacte que Garmin, et seulement si tu ajoutes ta clé dans les paramètres. Tes données ne quittent ton téléphone que si tu crées toi-même une sauvegarde ou si la sauvegarde Google du téléphone est activée.")
             .setPositiveButton("Compris", null).show();
     }
 
@@ -88,6 +89,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private interface Demande { JSONObject faire() throws Exception; }
+
+    private void garmin(String id, Demande d) {
+        new Thread(() -> {
+            try { repond(id, d.faire()); }
+            catch (Garmin.Souci e) { android.util.Log.w("Carnet", e.getMessage()); erreur(id, e.code); }
+            catch (IOException e) { erreur(id, "reseau"); }
+            catch (Exception e) { android.util.Log.w("Carnet", e.getClass().getName()); erreur(id, "lecture"); }
+        }).start();
+    }
+
     /** Ce que la page peut demander au téléphone. */
     private class Pont {
         private final AtomicFile f = new AtomicFile(new File(getFilesDir(), "carnet.json"));
@@ -103,6 +115,35 @@ public class MainActivity extends Activity {
             FileOutputStream o = null;
             try { o = f.startWrite(); o.write(s.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); return true; }
             catch (IOException e) { f.failWrite(o); return false; }
+        }
+
+        // Hors des sauvegardes de Google. La page peut poser ou retirer la clé, jamais la relire
+        private final AtomicFile cle = new AtomicFile(new File(getNoBackupFilesDir(), "garmin"));
+        private final Garmin garmin = new Garmin(Garmin.SERVEUR);
+
+        @JavascriptInterface public boolean garminLie() { return cle.getBaseFile().exists(); }
+
+        @JavascriptInterface public void garminRetirer() { cle.delete(); }
+
+        @JavascriptInterface public void garminConnecter(String id, String c) {
+            garmin(id, () -> {
+                garmin.connecter(c); // une clé refusée n'est pas gardée
+                FileOutputStream o = null;
+                try { o = cle.startWrite(); o.write(c.getBytes(StandardCharsets.UTF_8)); cle.finishWrite(o); }
+                catch (IOException e) { cle.failWrite(o); throw new IllegalStateException("stockage"); }
+                return new JSONObject();
+            });
+        }
+
+        @JavascriptInterface public void garminLire(String id, String fin) {
+            garmin(id, () -> new JSONObject(garmin.lire(new String(cle.readFully(), StandardCharsets.UTF_8), LocalDate.parse(fin))));
+        }
+
+        @JavascriptInterface public void garminPage() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://connect.garmin.com/app/settings/personalApiToken"))); }
+                catch (android.content.ActivityNotFoundException e) { android.util.Log.w("Carnet", "pas de navigateur"); }
+            });
         }
 
         @JavascriptInterface public void sante(String id, String debut, String fin, boolean demander) {

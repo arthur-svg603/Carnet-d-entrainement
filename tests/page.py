@@ -4,11 +4,16 @@ from playwright.async_api import async_playwright
 T=D.date.today();d=lambda n:(T-D.timedelta(n)).isoformat()
 jours=[dict(id=d(i),steps=9000+i*300,kcal=2500+i*20,trou=0,sleepSecs=27000-i*300,restingHR=52,weight=80.5) for i in range(1,10)]+[dict(id=d(0),steps=3210,kcal=1400,trou=7200,sleepSecs=26000)]
 R=dict(jours=jours,courses=[dict(id='u1',type='Run',date=d(2)+'T18:00',start_date_local=d(2)+'T18:00',duration_sec=1800,distance_m=5100,calories=430)])
+GD=dict(resumes=dict(data=[dict(calendarDate=d(0),movement=dict(steps=dict(value=3300)),calories=dict(burnedTotal=1111),heartRate=dict(restingValue=49)),dict(calendarDate=d(1),calories=dict(burnedTotal=2374),heartRate=None)]),
+  sommeil=[[dict(calendarDate=d(0),sleepTimeSeconds=26000,sleepScores=dict(overall=dict(value=87)))],None],vfc=[dict(hrvSummaries=[dict(calendarDate=d(0),lastNightAvg=61)])])
 # Le disque simulé est window.name : il survit au rechargement et s'écrit aussitôt, contrairement à localStorage. L'autorisation donnée survit aussi
 FAUX='''window.J=[];window.PERMIS=!!window.name;window.VER=34;window.KO=false;
 window.Android={charger:()=>window.name||'absent',ecrire:s=>{if(KO)return false;window.name=s;return true},
 sante:(id,a,b,q)=>{J.push([a,b,q]);if(q)PERMIS=true;setTimeout(()=>carnetReponse(id,VER<34?{erreur:'version'}:PERMIS?%s:{erreur:'refus'}),5)},
-sauver:(s,n)=>{window.FICHIER=s;window.NOM=n;setTimeout(()=>carnetReponse('sauver',{}),5)},ouvrir:()=>setTimeout(()=>carnetReponse('ouvrir',window.CHOIX?{texte:CHOIX}:{erreur:'annule'}),5)};'''%json.dumps(R)
+garminLie:()=>!!sessionStorage.G,garminRetirer:()=>{delete sessionStorage.G},garminPage:()=>{window.PAGE=1},
+garminConnecter:(id,c)=>setTimeout(()=>{if(c==='bonne')sessionStorage.G=1;carnetReponse(id,c==='bonne'?{}:{erreur:'cle'})},5),
+garminLire:(id,fin)=>setTimeout(()=>carnetReponse(id,sessionStorage.G==='2'?{erreur:'cle'}:GD),5),
+sauver:(s,n)=>{window.FICHIER=s;window.NOM=n;setTimeout(()=>carnetReponse('sauver',{}),5)},ouvrir:()=>setTimeout(()=>carnetReponse('ouvrir',window.CHOIX?{texte:CHOIX}:{erreur:'annule'}),5)};window.GD=%s;'''%(json.dumps(R),json.dumps(GD))
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch();c=await b.new_context(viewport=dict(width=390,height=844),locale='fr-FR',color_scheme='dark');g=await c.new_page()
@@ -37,6 +42,16 @@ async def main():
     await g.evaluate("window.name='{abime'");await g.goto(U);await g.wait_for_timeout(150);print(await g.inner_text('#etat'));assert 'illisibles' in await g.inner_text('#etat')
     await g.click('nav [data-t=seance]');await g.click('[data-type=mma]');await g.click('#f-ok');await g.wait_for_timeout(50);assert await g.evaluate("window.name")=='{abime'
     await g.click('#roue');await g.evaluate('x=>CHOIX=x',f);await g.click('#co-r');await g.wait_for_timeout(50);await g.click('#co-oui');await g.wait_for_timeout(250);assert await g.is_hidden('#etat')
+    # Garmin : clé refusée, puis acceptée, puis expirée, puis retirée
+    net=lambda t:t.replace('\n',' ').replace('\u202f',' ').replace('\xa0',' ')
+    await g.goto(U);await g.click('#roue');assert not await g.locator('[data-k=score]').count();await g.click('#ga-page');assert await g.evaluate('PAGE')==1
+    await g.fill('#ga-cle','mauvaise');await g.click('#ga-ok');await g.locator('#ga-m',has_text='refuse cette clé').wait_for()
+    await g.fill('#ga-cle',' bon\tne ');await g.click('#ga-ok');await g.locator('#ga-non').wait_for(state='attached')
+    await g.locator('#j-tuiles',has_text='87 / 100').wait_for();x=net(await g.inner_text('#j-tuiles'));print(x);assert '61 ms' in x and '3 300' in x and '1 560 kcal' in x
+    await g.click('#j-prec');x=net(await g.inner_text('#j-tuiles'));print(x);assert '2 370 kcal' in x
+    await g.click('#roue');await g.click('#co-s');await g.wait_for_timeout(50);assert 'bonne' not in await g.evaluate('FICHIER') and 'bonne' not in await g.content()
+    await g.evaluate("sessionStorage.G='2'");await g.goto(U);await g.locator('#t-journee .g-etat',has_text='ta clé a expiré').wait_for();assert '87 / 100' in net(await g.inner_text('#j-tuiles'))
+    await g.click('#roue');await g.click('#ga-non');await g.locator('#ga-ok').wait_for(state='attached');await g.wait_for_timeout(200);assert '87' not in await g.inner_text('#j-tuiles')
     # Android 13
     await g.evaluate('VER=33');await g.click('#t-journee .g-maj');await g.wait_for_timeout(80);print(await g.inner_text('#t-journee .g-etat'))
     dehors=[u for u in res if not u.startswith('file:')];assert not dehors,dehors;assert await g.evaluate("document.fonts.check('600 20px Prompt')")

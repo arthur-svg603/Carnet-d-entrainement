@@ -19,9 +19,23 @@ Il faut **Android 14 ou plus récent** et une montre dont l'app partage ses donn
 
 Selon la montre, le carnet lit les pas, les calories, le sommeil, la fréquence cardiaque de repos, la VFC, le poids et les courses. Avec Android 10 à 13, tout se saisit à la main.
 
+## Relier Garmin (facultatif)
+
+Garmin n'envoie pas tout à Santé Connect. Avec une clé personnelle gratuite, le carnet lit aussi le score de sommeil, la VFC et la fréquence cardiaque de repos.
+
+1. Dans le carnet, ouvre la roue crantée, puis **Garmin (facultatif)**.
+2. Appuie sur **Ouvrir la page de Garmin** et connecte-toi. Tu peux aussi ouvrir [cette page](https://connect.garmin.com/app/settings/personalApiToken) sur un ordinateur.
+3. Choisis **Create Key**, lis les conditions, puis choisis une durée. Un an est le maximum.
+4. Copie la clé, colle-la dans le carnet et appuie sur **Relier mon compte**.
+
+Chacun crée sa propre clé : ne donne la tienne à personne. Garmin la réserve à un usage personnel et peut la supprimer si ses conditions ne sont pas respectées. Quand elle expire, crées-en une nouvelle et remplace-la.
+
+Ce projet n'est ni réalisé ni approuvé par Garmin.
+
 ## Tes données
 
-- Elles sont stockées dans ton téléphone. L'app n'a pas l'autorisation d'accéder à Internet.
+- Elles sont stockées dans ton téléphone. L'app n'a ni serveur, ni publicité, ni mesure d'audience.
+- Elle ne contacte que Garmin, et seulement si tu ajoutes ta clé. La clé reste dans ton téléphone et n'est pas dans tes sauvegardes.
 - Elle lit Santé Connect sans rien y modifier.
 - Si la sauvegarde Google de ton téléphone est activée, Android peut inclure les données de l'app.
 - **Paramètres > Sauvegarder** crée un fichier que tu gardes où tu veux. Fais-le de temps en temps, et avant de changer de téléphone.
