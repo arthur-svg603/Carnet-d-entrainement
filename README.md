@@ -24,9 +24,13 @@ Tout se saisit à la main : une page web ne peut pas lire Apple Santé. Elle mar
 
 ## Remplir les données automatiquement (Android)
 
-Il faut **Android 14 ou plus récent** et une montre dont l'app partage ses données avec **Santé Connect**, par exemple Garmin Connect.
+Il faut **Android 14 ou plus récent**, à jour.
 
-1. Dans l'app de ta montre, active le partage vers Santé Connect.
+**Sans montre :** appuie sur **Actualiser** et accepte les accès demandés, surtout les pas. Le téléphone compte alors tes pas tout seul, à partir de ce moment, quand tu l'as sur toi. Remplis ton profil et ton poids pour avoir aussi une estimation de tes calories.
+
+**Avec une montre :**
+
+1. Dans l'app de ta montre, active le partage vers **Santé Connect**.
 2. Dans le carnet, appuie sur **Actualiser** et accepte les accès demandés.
 
 Selon la montre, le carnet lit les pas, les calories, le sommeil, la fréquence cardiaque de repos, la VFC, le poids et les courses. Avec Android 10 à 13, tout se saisit à la main.
