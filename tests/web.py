@@ -14,11 +14,11 @@ async def main():
     # dans Safari : installation proposée d'abord
     c=await b.new_context(**tel,locale='fr-FR');g=await c.new_page();await g.goto(U)
     await g.locator('#installer').wait_for();assert "Sur l'écran d'accueil" in await g.inner_text('#installer');await g.screenshot(path='/tmp/web-1.png')
-    await g.click('#installer button');assert await g.is_hidden('#installer');await c.close()
+    await g.click('#installer button');assert await g.is_hidden('#installer');assert await g.is_hidden('#tuto');await c.close()
     # depuis l'icône
     c=await b.new_context(**tel,locale='fr-FR',color_scheme='dark',accept_downloads=True);await c.add_init_script("Object.defineProperty(navigator,'standalone',{value:true});navigator.canShare=undefined")
     g=await c.new_page();pannes=[];ext=[];g.on('pageerror',lambda e:pannes.append(str(e)));g.on('request',lambda r:r.url.startswith((U,'blob:')) or ext.append(r.url))
-    await g.goto(U);assert not await g.locator('#installer').count();assert await g.is_hidden('#t-journee .g-maj') and await g.is_hidden('#etat')
+    await g.goto(U);assert not await g.locator('#installer').count();assert '1 sur 6' in await g.inner_text('#tuto');await g.click('#tu-oui');await g.click('#tu-oui');await g.click('#tu-non');assert await g.is_hidden('#tuto');assert await g.is_hidden('#t-journee .g-maj') and await g.is_hidden('#etat')
     await g.click('#roue');assert await g.is_hidden('#garmin') and await g.is_visible('#copie');await g.click('#r-const [data-k=score]');await g.click('#re-x')
     await g.click('#j-tuiles [data-k=score]');await g.fill('#sa-v','87');await g.click('#sa-ok');await g.locator('#j-tuiles',has_text='87 / 100').wait_for()
     await g.click('#j-tuiles [data-k=pas]');await g.fill('#sa-v','8 200');await g.click('#sa-ok');await g.locator('#j-tuiles',has_text='200').wait_for();await g.screenshot(path='/tmp/web-2.png')

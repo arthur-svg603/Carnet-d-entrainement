@@ -22,7 +22,12 @@ async def main():
     await g.add_init_script(FAUX);U=(pathlib.Path(__file__).parent.parent/'assets/index.html').as_uri()
     await g.goto(U);await g.wait_for_timeout(200)
     assert await g.is_hidden('#etat');x=await g.inner_text('#t-journee .g-etat');print(x);assert 'non autorisée' in x
-    await g.click('#t-journee .g-maj');await g.wait_for_timeout(150);x=await g.inner_text('#t-journee .g-etat');print(x);assert '210 pas' in x
+    # premier lancement : tutoriel, puis autorisations demandées sans rien chercher
+    assert await g.evaluate('J.every(x=>!x[2])');dedans="(()=>{const b=document.querySelector('#tu-bulle').getBoundingClientRect(),t=document.querySelector('#tu-trou').getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight&&(t.width<20||b.top>=t.bottom||b.bottom<=t.top)})()"
+    for i in range(7):
+        assert f'{i+1} sur 7' in await g.inner_text('#tuto') and await g.evaluate(dedans),i;await g.screenshot(path=f'/tmp/tuto-{i+1}.png');await g.click('#tu-oui')
+    await g.locator('#t-journee .g-etat',has_text='210 pas').wait_for();assert await g.is_hidden('#tuto') and await g.evaluate('J[J.length-1][2]')==True;x=await g.inner_text('#t-journee .g-etat');print(x)
+    await g.click('#roue');await g.click('#tu-revoir');assert await g.is_visible('#tuto');k=await g.evaluate('J.length');await g.click('#tu-non');await g.wait_for_timeout(300);assert await g.evaluate('J.length')==k
     x=(await g.inner_text('#j-tuiles')).replace('\n',' ');print(x);assert 'ta montre' in x and '7 h 13' in x
 
     # 2 h sans relevé : comptées au repos (1550 x 1,2 / 12 = 155), et expliquées

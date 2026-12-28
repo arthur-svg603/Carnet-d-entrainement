@@ -8,7 +8,8 @@ Deux versions : une app **Android** et une page web pour **iPhone**.
 
 1. Sur ton téléphone, ouvre la page [Releases](../../releases/latest) et télécharge **carnet.apk**.
 2. Ouvre le fichier. Android demande d'autoriser l'installation depuis ton navigateur : accepte, puis installe.
-3. Ouvre le carnet et règle ton profil et tes objectifs avec la roue crantée.
+3. Ouvre le carnet et suis le petit tutoriel. À la fin, accepte les accès demandés pour que tes mesures se remplissent toutes seules.
+4. Règle ton profil et tes objectifs avec la roue crantée.
 
 Pour mettre à jour, refais la même chose : tes données sont gardées. Ne désinstalle pas l'ancienne version, cela effacerait tout.
 
@@ -26,7 +27,7 @@ Tout se saisit à la main : une page web ne peut pas lire Apple Santé. Elle mar
 
 Il faut **Android 14 ou plus récent**, à jour.
 
-**Sans montre :** appuie sur **Actualiser** et accepte les accès demandés, surtout les pas. Le téléphone compte alors tes pas tout seul, à partir de ce moment, quand tu l'as sur toi. Remplis ton profil et ton poids pour avoir aussi une estimation de tes calories.
+**Sans montre :** accepte les accès demandés au premier lancement, surtout les pas. Si tu les as refusés, appuie sur **Actualiser**. Le téléphone compte alors tes pas tout seul, à partir de ce moment, quand tu l'as sur toi. Remplis ton profil et ton poids pour avoir aussi une estimation de tes calories.
 
 **Avec une montre :**
 

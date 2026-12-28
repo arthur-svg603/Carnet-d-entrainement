@@ -63,7 +63,7 @@ const mcp={callTool:async(_,outil,i,opt)=>{
   if(outil==='get_wellness_data')return{payload:await mesures(i,!!opt?.cache?.refresh)};
   return{payload:(der?.courses||[]).filter(x=>x.date.slice(0,10)>=i.oldest)};
 }};
-window.claude={lie,souci:'',use:async n=>n==='mcp'?mcp:n==='db'&&docs?{doc,collection}:null};
+window.claude={lie,neuf:!!docs&&!Object.keys(docs).length,souci:'',use:async n=>n==='mcp'?mcp:n==='db'&&docs?{doc,collection}:null};
 
 // --- Sauvegarde et restauration
 function lisDocs(t){

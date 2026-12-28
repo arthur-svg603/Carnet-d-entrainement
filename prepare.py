@@ -37,13 +37,14 @@ r("Garmin : connectée, mais aucune mesure reçue.", "Aucune mesure pour l\\'ins
 r("Données indisponibles ici. Ouvre cette page depuis ton compte Claude.", "Tes données sont illisibles. Restaure une sauvegarde depuis les paramètres.")
 r("Ta saisie est gardée, réessaie avec du réseau.", "Ta saisie est gardée, réessaie.")
 r("Réglage non enregistré. Réessaie avec du réseau.", "Réglage non enregistré. Réessaie.")
+s = s.rstrip() + '\n<script src="tuto.js"></script>\n'
 s = s.replace('Garmin : ', 'Santé Connect : ')
 visible = re.sub(r'//[^\n]*|/\*.*?\*/', '', s, flags=re.S)
 for mot in ('Garmin', 'AskMyCoach', 'https://'):
     if mot in visible: sys.exit(f'Reste à remplacer « {mot} » : ' + visible[max(0, visible.index(mot) - 60):][:140])
 sortie = ici / 'assets'; shutil.rmtree(sortie, ignore_errors=True); sortie.mkdir()
 (sortie / 'index.html').write_text(s)
-for f in [*(ici / 'web').glob('*.woff2'), ici / 'web/local.js', ici / 'web/LICENCE-police-Prompt.txt']: shutil.copy(f, sortie)
+for f in [*(ici / 'web').glob('*.woff2'), ici / 'web/local.js', ici / 'web/tuto.js', ici / 'web/LICENCE-police-Prompt.txt']: shutil.copy(f, sortie)
 
 # --- Version iPhone : même page, tout se saisit à la main
 r('<script src="local.js"></script>', '<script src="web.js"></script>\n<script src="local.js"></script>')
