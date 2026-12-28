@@ -30,6 +30,13 @@ async def main():
     # séance, puis redémarrage : rien n'est perdu
     await g.click('nav [data-t=seance]');await g.click('[data-choix=""]');await g.fill('#ch-q','dips');await g.click('#res [data-nom="Dips lestés"]');await g.fill('#k0-0','10');await g.fill('#n0-0','8');await g.click('#f-ok');await g.wait_for_timeout(80)
     await g.goto(U);await g.wait_for_timeout(150);await g.click('nav [data-t=semaine]');x=await g.inner_text('#liste');assert 'Dips lestés' in x and '5,1 km' in x and 'montre' in x,x
+    # calisthénie : trouvée dans les deux langues, sans doublon, figures tenues en secondes
+    await g.click('nav [data-t=seance]');await g.click('[data-choix=""]');n=await g.eval_on_selector_all('#res button','l=>l.map(b=>b.dataset.nom)')
+    double={x for x in n if n.count(x)>1}-{'Dips lestés'};assert not double and len(n)>400,(double,len(n))
+    for q,nom in(('handstand push up','Handstand push-up'),('hspu','Handstand push-up'),('pompes équilibre','Handstand push-up'),('tuck planche','Planche groupée'),('front lever','Front lever'),('drapeau','Human flag'),('l-sit','L-sit')):
+        await g.fill('#ch-q',q);assert await g.locator(f'#res [data-nom="{nom}"]').count()==1,q
+    await g.fill('#ch-q','back lever');await g.click('#res [data-nom="Back lever groupé"]');assert await g.get_attribute('#n0-0','placeholder')=='sec.'
+    await g.click('[data-vide]');await g.wait_for_timeout(50)
     # écriture impossible : saisie gardée
     await g.evaluate('KO=true');await g.click('nav [data-t=seance]');await g.click('[data-type=mma]');await g.click('#f-ok');await g.wait_for_timeout(50);assert 'gardée' in await g.inner_text('#f-err');await g.evaluate('KO=false')
     # sauvegarde, fichier refusé, restauration
