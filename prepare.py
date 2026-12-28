@@ -11,7 +11,14 @@ polices = ''.join(f"@font-face{{font-family:Prompt;font-weight:{w};src:url(promp
 s, n = re.subn(r'<link rel="stylesheet" href="https://fonts\.googleapis[^>]*>', f'<style>{polices}</style>', s); assert n == 1
 r('<script>\n{\nconst $=', '<script src="local.js"></script>\n<script>\n{\nconst $=')
 # Santé Connect fournit aussi le total de calories
-r("if(nb(x.sleepScore,1,100))o.score=x.sleepScore;", "if(nb(x.kcal,500,15000))o.kcal=x.kcal;")
+r("if(nb(x.sleepScore,1,100))o.score=x.sleepScore;", "if(nb(x.kcal,1,15000)&&nb(x.trou,0,9e4)){o.kcal=x.kcal;o.trou=x.trou}")
+# Heures sans relevé : comptées au repos de la personne, ou d'un adulte moyen si le profil est vide. Une saisie manuelle est complète
+r("  const repos=10*kg+6.25*R.taille-5*(+o.id.slice(0,4)-R.naissance)+(R.sexe==='h'?5:-161); // Mifflin-St Jeor", "  const repos=auRepos(o,kg);")
+r("function depenses(l){", """const auRepos=(o,kg)=>kg&&R.taille&&R.naissance&&R.sexe?10*kg+6.25*R.taille-5*(+o.id.slice(0,4)-R.naissance)+(R.sexe==='h'?5:-161):1550; // Mifflin-St Jeor
+function depenses(l){""")
+r("if(o.poids)kg=o.poids;return{o,", "if(o.poids)kg=o.poids;if(o.trou)o={...o,kcal:o.kcal+auRepos(o,kg)*1.2*o.trou/86400};return{o,")
+r("m.set(o.id,{...m.get(o.id),...o});", "m.set(o.id,{...m.get(o.id),...(o.kcal!=null?{trou:0}:{}),...o});")
+r("$('sa-a').textContent=(k==='kcal'?(", "const g=k==='kcal'&&x==null&&G.corps.find(o=>o.id===j);$('sa-a').textContent=(g?.trou?`Ta montre a noté ${fr(g.kcal,0)} kcal. Les ${hm(Math.round(g.trou/60))} sans relevé sont comptées au repos. `:'')+(k==='kcal'?(")
 r("score:'Score de sommeil',", "")
 r("['Score de sommeil','Une note de 0 à 100 calculée par ta montre à partir de la durée et de la qualité de ta nuit.'],\n", "")
 r("'Garmin, sans doute incomplet':mma?'Garmin + MMA estimé':'total Garmin saisi'", "'sans doute incomplet':(corpsM.some(c=>c.id===o.id&&c.kcal!=null)?'total saisi':o.id===a?'ta montre, jusqu\\'ici':'ta montre')+(mma?' + MMA estimé':'')")

@@ -13,7 +13,7 @@ import org.json.*;
 
 /** Lecture seule de Santé Connect. Classe à part : elle n'existe qu'à partir d'Android 14. */
 final class Sante {
-    static final String[] ACCES = {HealthPermissions.READ_STEPS, HealthPermissions.READ_SLEEP, HealthPermissions.READ_TOTAL_CALORIES_BURNED,
+    static final String[] ACCES = {HealthPermissions.READ_STEPS, HealthPermissions.READ_SLEEP, HealthPermissions.READ_TOTAL_CALORIES_BURNED, HealthPermissions.READ_ACTIVE_CALORIES_BURNED,
         HealthPermissions.READ_RESTING_HEART_RATE, HealthPermissions.READ_HEART_RATE_VARIABILITY, HealthPermissions.READ_WEIGHT,
         HealthPermissions.READ_EXERCISE, HealthPermissions.READ_DISTANCE};
 
@@ -36,7 +36,7 @@ final class Sante {
         if (m == null) return new JSONObject().put("erreur", "absente");
         LocalDateTime d = debut.atStartOfDay(), f = fin.plusDays(1).atStartOfDay();
         etape(HealthPermissions.READ_STEPS, () -> parJour(d, f, StepsRecord.STEPS_COUNT_TOTAL, (j, v) -> j.put("steps", v)));
-        etape(HealthPermissions.READ_TOTAL_CALORIES_BURNED, () -> parJour(d, f, TotalCaloriesBurnedRecord.ENERGY_TOTAL, (j, v) -> j.put("kcal", Math.round(v.getInCalories() / 1000))));
+        etape(HealthPermissions.READ_TOTAL_CALORIES_BURNED, () -> calories(d, f));
         etape(HealthPermissions.READ_RESTING_HEART_RATE, () -> parJour(d, f, RestingHeartRateRecord.BPM_AVG, (j, v) -> j.put("restingHR", v)));
         etape(HealthPermissions.READ_WEIGHT, () -> parJour(d, f, WeightRecord.WEIGHT_AVG, (j, v) -> j.put("weight", Math.round(v.getInGrams() / 100) / 10.0)));
         etape(HealthPermissions.READ_HEART_RATE_VARIABILITY, () -> vfc(d, f));
@@ -68,6 +68,30 @@ final class Sante {
             // Sans source, Santé Connect peut proposer une valeur théorique : on l'ignore
             if (v != null && !g.getDataOrigins(type).isEmpty()) depot.mettre(jour(g.getStartTime().toLocalDate()), v);
         }
+    }
+
+    private void calories(LocalDateTime d, LocalDateTime f) throws Exception {
+        Map<String, List<double[]>> totaux = new HashMap<>(), actives = new HashMap<>();
+        for (TotalCaloriesBurnedRecord x : tout(TotalCaloriesBurnedRecord.class, d, f)) range(totaux, x, x.getEnergy());
+        if (permis(c, HealthPermissions.READ_ACTIVE_CALORIES_BURNED))
+            for (ActiveCaloriesBurnedRecord x : tout(ActiveCaloriesBurnedRecord.class, d, f)) range(actives, x, x.getEnergy());
+        Set<String> sources = new HashSet<>(totaux.keySet()); sources.addAll(actives.keySet());
+        for (Map<String, List<double[]>> t : List.of(totaux, actives)) for (List<double[]> l : t.values()) l.sort(Comparator.comparingDouble(r -> r[0]));
+        long maintenant = Instant.now().getEpochSecond();
+        for (LocalDate j = d.toLocalDate(); j.isBefore(f.toLocalDate()); j = j.plusDays(1)) {
+            double a = j.atStartOfDay(zone).toEpochSecond(), b = Math.min(maintenant, j.plusDays(1).atStartOfDay(zone).toEpochSecond());
+            double[] mieux = null;
+            for (String s : sources) {
+                double[] r = Calories.jour(totaux.getOrDefault(s, List.of()), actives.getOrDefault(s, List.of()), a, b);
+                if (r[0] > 0 && (mieux == null || Calories.note(r) > Calories.note(mieux))) mieux = r;
+            }
+            if (mieux != null) jour(j).put("kcal", Math.round(mieux[0])).put("trou", Math.round(mieux[1]));
+        }
+    }
+
+    private static void range(Map<String, List<double[]>> t, IntervalRecord x, Energy e) {
+        t.computeIfAbsent(String.valueOf(x.getMetadata().getDataOrigin().getPackageName()), k -> new ArrayList<>())
+            .add(new double[]{x.getStartTime().getEpochSecond(), x.getEndTime().getEpochSecond(), e.getInCalories() / 1000});
     }
 
     private void vfc(LocalDateTime d, LocalDateTime f) throws Exception {
@@ -123,7 +147,7 @@ final class Sante {
         long page = -1;
         do {
             ReadRecordsRequestUsingFilters.Builder<T> b = new ReadRecordsRequestUsingFilters.Builder<>(type)
-                .setTimeRangeFilter(new LocalTimeRangeFilter.Builder().setStartTime(d).setEndTime(f).build()).setPageSize(1000);
+                .setTimeRangeFilter(new LocalTimeRangeFilter.Builder().setStartTime(d).setEndTime(f).build()).setPageSize(5000);
             if (page != -1) b.setPageToken(page);
             CompletableFuture<ReadRecordsResponse<T>> r = new CompletableFuture<>();
             m.readRecords(b.build(), Runnable::run, vers(r));

@@ -2,7 +2,7 @@
 import asyncio,json,pathlib,datetime as D
 from playwright.async_api import async_playwright
 T=D.date.today();d=lambda n:(T-D.timedelta(n)).isoformat()
-jours=[dict(id=d(i),steps=9000+i*300,kcal=2500+i*20,sleepSecs=27000-i*300,restingHR=52,weight=80.5) for i in range(1,10)]+[dict(id=d(0),steps=3210,kcal=1400,sleepSecs=26000)]
+jours=[dict(id=d(i),steps=9000+i*300,kcal=2500+i*20,trou=0,sleepSecs=27000-i*300,restingHR=52,weight=80.5) for i in range(1,10)]+[dict(id=d(0),steps=3210,kcal=1400,trou=7200,sleepSecs=26000)]
 R=dict(jours=jours,courses=[dict(id='u1',type='Run',date=d(2)+'T18:00',start_date_local=d(2)+'T18:00',duration_sec=1800,distance_m=5100,calories=430)])
 # Le disque simulé est window.name : il survit au rechargement et s'écrit aussitôt, contrairement à localStorage. L'autorisation donnée survit aussi
 FAUX='''window.J=[];window.PERMIS=!!window.name;window.VER=34;window.KO=false;
@@ -19,6 +19,9 @@ async def main():
     await g.click('#t-journee .g-maj');await g.wait_for_timeout(150);x=await g.inner_text('#t-journee .g-etat');print(x);assert '210 pas' in x
     x=(await g.inner_text('#j-tuiles')).replace('\n',' ');print(x);assert 'ta montre' in x and '7 h 13' in x
 
+    # 2 h sans relevé : comptées au repos (1550 x 1,2 / 12 = 155), et expliquées
+    assert '1 560 kcal' in x.replace('\u202f',' ').replace('\xa0',' '),x
+    await g.click('#j-tuiles [data-k=kcal]');x=await g.inner_text('#sa-a');print(x);assert '2 h' in x and 'au repos' in x;await g.click('#sa-x')
     # séance, puis redémarrage : rien n'est perdu
     await g.click('nav [data-t=seance]');await g.click('[data-choix=""]');await g.fill('#ch-q','dips');await g.click('#res [data-nom="Dips lestés"]');await g.fill('#k0-0','10');await g.fill('#n0-0','8');await g.click('#f-ok');await g.wait_for_timeout(80)
     await g.goto(U);await g.wait_for_timeout(150);await g.click('nav [data-t=semaine]');x=await g.inner_text('#liste');assert 'Dips lestés' in x and '5,1 km' in x and 'montre' in x,x
