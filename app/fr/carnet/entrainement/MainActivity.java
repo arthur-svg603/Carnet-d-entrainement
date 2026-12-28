@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import org.json.*;
 
 public class MainActivity extends Activity {
+    private static final String PAGE = "file:///android_asset/index.html";
     private static final int ACCES = 1, SAUVER = 2, OUVRIR = 3;
     private WebView w;
     private String aSauver;
@@ -29,10 +30,10 @@ public class MainActivity extends Activity {
         w.getSettings().setBlockNetworkLoads(true); // la page n'a pas accès à Internet, seule la classe Garmin l'a
         w.addJavascriptInterface(new Pont(), "Android");
         w.setWebViewClient(new WebViewClient() {
-            // Seule la page de l'app a accès au pont : aucune autre ne s'ouvre ici
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            // Seule la page de l'app a accès au pont : aucune autre ne s'ouvre ici. Elle peut se recharger elle-même
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !PAGE.equals(r.getUrl().toString()); }
         });
-        w.loadUrl("file:///android_asset/index.html");
+        w.loadUrl(PAGE);
         setContentView(w);
         explique(getIntent());
     }
