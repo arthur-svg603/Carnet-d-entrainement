@@ -126,10 +126,12 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;color:var(--soft);pad
 #semaines{display:flex;align-items:flex-end;gap:7px;height:200px;margin-top:12px}
 #semaines div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px}
 #semaines b{font-weight:500;white-space:nowrap;font-size:13px}#semaines i{display:block;margin-bottom:3px;border-radius:7px}#semaines .soft{font-size:13px}
+#prs>div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:11px 0}#prs>div+div{border-top:1px solid var(--line)}#prs h3{overflow-wrap:anywhere;font-weight:500}#prs b{flex:none;font-weight:600;font-size:18px;white-space:nowrap}#prs button{width:100%;margin-top:8px}
 .records{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px;margin-top:16px}
 .vide{padding:14px 0;color:var(--soft)}
 </style>
 <div id="t-progres" hidden>
+  <section class="in"><h2>Mes records</h2><div class="carte" id="prs"></div></section>
   <section class="in"><h2>Temps d'entraînement</h2><div class="carte">
     <p class="soft">Heures par semaine. Les séances sans durée ne comptent pas.</p><div id="semaines"></div><div id="leg"></div></div></section>
   <section class="in"><h2>Force</h2><div class="carte"><label>Exercice<select id="exo"></select></label><div id="g-force"></div></div></section>
@@ -679,7 +681,6 @@ const num=v=>{const s=String(v??'').trim().replace(',','.');return s===''?null:/
 const fr=(n,k=1)=>n.toLocaleString('fr-FR',{maximumFractionDigits:k});
 const court=s=>jour(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
 const chrono=t=>{t=Math.round(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
-const tonnage=s=>(s.exos||[]).filter(e=>!enSec(e.nom)).flatMap(e=>e.sets).reduce((a,x)=>a+x.kg*x.reps,0);
 const rm=x=>x.reps===1?x.kg:x.kg*(1+x.reps/30); // formule d'Epley
 const cle=n=>n.trim().toLocaleLowerCase('fr');
 const plat=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/g,'oe').replace(/[^a-z0-9]+/g,' ').trim();
@@ -801,7 +802,7 @@ function semaine(){
     pl.map(([t,ok],i)=>{const x=88+i*p,h=H[t],y=75-h/2,b=p-6;return ok?`<rect x="${x}" y="${y}" width="${b}" height="${h}" rx="${Math.min(10,b/2)}" fill="var(--${t})"/><rect x="${x+b*.68}" y="${y+10}" width="${b*.16}" height="${h-20}" rx="${b*.08}" fill="#1d0a1e" opacity=".22"/>`
       :`<rect x="${x+1}" y="${y+1}" width="${b-2}" height="${h-2}" rx="${Math.min(10,b/2)}" fill="var(--panneau)" stroke="var(--${t})" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round"/>`}).join('');
   $('barre').setAttribute('aria-label',`${w.length} disques sur la barre, un par séance faite`);
-  const km=w.reduce((a,s)=>a+(s.km||0),0),to=w.reduce((a,s)=>a+tonnage(s),0)/1000,plus={muscu:to?` · ${fr(to)} t`:'',mma:'',course:km?` · ${fr(km)} km`:''};
+  const km=w.reduce((a,s)=>a+(s.km||0),0),plus={muscu:'',mma:'',course:km?` · ${fr(km)} km`:''};
   $('pistes').innerHTML=T.map(t=>{const o=R[t],q=Math.min(1,n(t)/o),pos=k=>`calc(15px + (100% - 30px)*${k})`;return`<div class="pt" style="--c:var(--${t})">${ico(t)}<span>${TYPES[t]}</span><span>${n(t)}${o?` sur ${o}`:''}${plus[t]}</span>${o?`<div class="piste" aria-hidden="true"><i style="width:${pos(q)}"></i>${Array.from({length:o+1},(_,k)=>`<u style="left:${pos(k/o)}"></u>`).join('')}<b style="left:${pos(q)}"></b></div>`:''}</div>`}).join('');
   $('liste').innerHTML=seances.slice(0,tout?1e4:15).map(s=>`<div class="s carte">${ico(s.type)}<div><h3>${esc(s.titre||TYPES[s.type])}</h3><p class="soft">${court(s.date)}${s.duree?` · ${Math.round(s.duree)} min`:''}${s.garmin?' · Garmin':''}</p><p>${detail(s)}</p>${s.note?`<p class="soft">${esc(s.note)}</p>`:''}</div>${s.garmin?'':`<div class="row"><button data-mod="${esc(s.id)}">Modifier</button><button data-sup="${esc(s.id)}">Supprimer</button></div>`}</div>`).join('')||'<p class="vide">Aucune séance. Chaque séance ajoute un disque à la barre.</p>';
   $('plus').hidden=tout||seances.length<=15;
@@ -939,6 +940,7 @@ function progres(){
   const S8=[...Array(8)].map((_,i)=>lundi(new Date(),i-7)),tot=S8.map((l,i)=>{const f=S8[i+1]||'9999',o={l};for(const t in TYPES)o[t]=seances.filter(s=>s.type===t&&s.date>=l&&s.date<f).reduce((a,s)=>a+(s.duree||0)/60,0);o.t=o.muscu+o.mma+o.course;return o}),mx=Math.max(.1,...tot.map(o=>o.t));
   $('semaines').innerHTML=tot.map(o=>`<div><b>${o.t?fr(o.t)+'\u00a0h':''}</b>${Object.keys(TYPES).map(t=>o[t]?`<i title="${TYPES[t]} : ${fr(o[t])} h" style="height:${o[t]/mx*72}%;background:var(--${t})"></i>`:'').join('')}<span class="soft" style="">${o.l.slice(8)}/${o.l.slice(5,7)}</span></div>`).join('');
   $('leg').innerHTML=Object.keys(TYPES).map(t=>`<span style="--c:var(--${t})"><i></i>${TYPES[t]}</span>`).join('');
+  records();
   const noms=[...new Map(seances.flatMap(s=>(s.exos||[]).map(e=>[cle(e.nom),e.nom])).reverse()).entries()].reverse(),sel=$('exo'),av=sel.value;
   sel.innerHTML=noms.map(([k,n])=>`<option value="${esc(k)}">${esc(n)}</option>`).join('')||'<option value="">Aucun exercice noté</option>';
   if(noms.some(([k])=>k===av))sel.value=av;
@@ -948,6 +950,18 @@ function progres(){
   const best=[1,3,5,10,21.1,42.2].flatMap(D=>{const l=c.filter(s=>s.km>=D&&s.km<=D*1.05).map(s=>s.sec*D/s.km);return l.length?[[chrono(Math.min(...l)),`Meilleur ${fr(D)} km`]]:[]});
   $('g-course').innerHTML=(c.length?'<p class="soft">Allure par sortie. Plus haut veut dire plus rapide.</p>':'')+ligne(c.map(s=>({x:s.date,y:s.sec/s.km})),'course',y=>chrono(y)+' /km',true)+(best.length?recs(best):'');
 }
+// Record : charge la plus lourde, puis le plus de répétitions. Sans charge, ou pour une figure tenue, la meilleure série
+let prTous=false;
+function records(){
+  const m=new Map();
+  for(const s of[...seances].reverse())for(const x of s.exos||[]){
+    const k=cle(x.nom),sec=enSec(x.nom);
+    for(const y of x.sets){const n=sec?[y.reps,y.kg||0]:[y.kg||0,y.reps],a=m.get(k);if(!a||n[0]>a.n[0]||n[0]===a.n[0]&&n[1]>a.n[1])m.set(k,{n,y,nom:x.nom,date:s.date})}
+  }
+  const l=[...m.values()].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.nom.localeCompare(b.nom,'fr'));
+  $('prs').innerHTML=l.slice(0,prTous?1e4:5).map(r=>`<div><div><h3>${esc(r.nom)}</h3><span class="soft">${court(r.date)}</span></div><b>${serie(r.y,r.nom)}</b></div>`).join('')+(l.length>5?`<button type="button">${prTous?'Voir moins':`Voir mes ${l.length} records`}</button>`:'')||'<p class="vide">Ton meilleur résultat pour chaque exercice s\'affichera ici, dès ta première séance de muscu.</p>';
+}
+$('prs').onclick=e=>{if(e.target.closest('button')){prTous=!prTous;records()}};
 function force(){
   const k=$('exo').value,l=seances.filter(s=>s.type==='muscu').map(s=>({x:s.date,sets:s.exos.filter(e=>cle(e.nom)===k).flatMap(e=>e.sets)})).filter(o=>o.sets.length).reverse();
   const all=l.flatMap(o=>o.sets),sec=enSec(k),kg=!sec&&all.some(x=>x.kg),val=o=>Math.max(...o.sets.map(x=>kg?rm(x):x.reps)),f=y=>kg?fr(y)+' kg':fr(y)+(sec?' s':' rép.');
@@ -991,7 +1005,6 @@ const DICO=[
 ['Calories (kcal)','L\'énergie que tu dépenses. L\'app l\'estime avec ton profil, tes pas et tes séances, puis se corrige quand tu recopies le total de Garmin. Le MMA est ajouté à part, car il se fait sans la montre. Cela reste une estimation, comme celle de la montre. Utile pour comparer tes séances entre elles, moins pour calculer ce que tu dois manger.'],
 ['Série et répétition','Une répétition est un mouvement complet. Une série est un groupe de répétitions faites sans pause. « 80 kg × 8 » veut dire 8 répétitions à 80 kg.'],
 ['Maximum estimé','La charge que tu pourrais sans doute soulever une seule fois, calculée d\'après tes séries (formule d\'Epley). C\'est une estimation, moins fiable au-delà de 10 répétitions. On l\'appelle aussi 1RM.'],
-['Poids soulevé (t)','Le total de la semaine en tonnes : charge × répétitions, additionné sur toutes tes séries. Les exercices au poids du corps et ceux comptés en secondes n\'y ajoutent rien.'],
 ['Allure','Le temps que tu mets pour courir 1 km. 5:30 /km veut dire 5 minutes 30 par kilomètre. Plus le chiffre est petit, plus tu vas vite.'],
 ['Pronation, supination, prise neutre','L\'orientation de tes mains. Pronation : le dos des mains vers toi ou vers le haut. Supination : les paumes vers toi ou vers le haut. Prise neutre : les paumes face à face.'],
 ['Unilatéral','Un exercice fait d\'un seul bras ou d\'une seule jambe à la fois.'],

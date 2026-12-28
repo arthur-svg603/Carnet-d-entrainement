@@ -13,6 +13,7 @@ sante:(id,a,b,q)=>{J.push([a,b,q]);if(q)PERMIS=true;setTimeout(()=>carnetReponse
 garminLie:()=>!!sessionStorage.G,garminRetirer:()=>{delete sessionStorage.G},garminPage:()=>{window.PAGE=1},
 garminConnecter:(id,c)=>setTimeout(()=>{if(c==='bonne')sessionStorage.G=1;carnetReponse(id,c==='bonne'?{}:{erreur:'cle'})},5),
 garminLire:(id,fin)=>setTimeout(()=>carnetReponse(id,sessionStorage.G==='2'?{erreur:'cle'}:GD),5),
+pas:(id,q)=>{window.JP=(window.JP||[]).concat(q);setTimeout(()=>carnetReponse(id,window.MARCHE||{actif:false,jours:{}}),5)},
 sauver:(s,n)=>{window.FICHIER=s;window.NOM=n;setTimeout(()=>carnetReponse('sauver',{}),5)},ouvrir:()=>setTimeout(()=>carnetReponse('ouvrir',window.CHOIX?{texte:CHOIX}:{erreur:'annule'}),5)};window.GD=%s;'''%(json.dumps(R),json.dumps(GD))
 async def main():
   async with async_playwright() as p:
@@ -59,8 +60,21 @@ async def main():
     await g.click('#roue');await g.click('#co-s');await g.wait_for_timeout(50);x=await g.evaluate('FICHIER');assert 'bonne' not in x and '123456789' not in x and 'cle"' not in x and 'bonne' not in await g.content(),x
     await g.evaluate("sessionStorage.G='2'");await g.click('#re-x');await g.click('#j-suiv');await g.click('#t-journee .g-maj');await g.locator('#t-journee .g-etat',has_text='ta clé a expiré').wait_for();assert '87 / 100' in net(await g.inner_text('#j-tuiles'))
     await g.click('#roue');await g.click('#ga-non');await g.locator('#ga-ok').wait_for(state='attached');await g.wait_for_timeout(200);assert '87' not in await g.inner_text('#j-tuiles')
+    # avec une montre, jamais de demande pour le compteur du téléphone
+    await g.click('#t-journee .g-maj');await g.wait_for_timeout(100);assert await g.evaluate('JP.length>0&&JP.every(x=>x===false)')
     # Android 13
     await g.evaluate('VER=33');await g.click('#t-journee .g-maj');await g.wait_for_timeout(80);print(await g.inner_text('#t-journee .g-etat'))
+    # sans montre : le téléphone compte
+    await g.evaluate("JP=[];MARCHE={actif:true,jours:{'"+d(0)+"':4321,'"+d(1)+"':7000}}");await g.click('#t-journee .g-maj');await g.locator('#t-journee .g-etat',has_text='321 pas').wait_for();assert await g.evaluate('JP[0]')==True
+    await g.evaluate("MARCHE={actif:true,jours:{}}");await g.click('#t-journee .g-maj');await g.locator('#t-journee .g-etat',has_text='à partir de maintenant').wait_for()
+    # records, et plus de poids total
+    await g.click('nav [data-t=progres]');x=net(await g.inner_text('#prs'));print(x);assert 'Dips lestés' in x and '10 kg × 8' in x
+    await g.evaluate('''()=>{const o=JSON.parse(window.name),e=(nom,...s)=>({nom,sets:s.map(([kg,reps])=>({kg,reps}))});
+      o.docs['seances/r1']={type:'muscu',date:'2026-01-05',exos:[e('Développé couché',[100,1],[80,10]),e('Front lever groupé',[0,12]),e('Pompes',[0,30])]};
+      o.docs['seances/r2']={type:'muscu',date:'2026-02-05',exos:[e('Développé couché',[100,3],[90,8]),e('Front lever groupé',[0,9]),e('Pompes',[0,30]),e('Squat',[120,5]),e('Curl barre',[30,10])]};window.name=JSON.stringify(o)}''')
+    await g.goto(U);await g.click('nav [data-t=semaine]');assert ' t' not in net(await g.inner_text('#pistes')).replace(' tes','')
+    await g.click('nav [data-t=progres]');await g.click('#prs button');x=net(await g.inner_text('#prs'));print(x)
+    for r in('Développé couché 5 févr. 100 kg × 3','Front lever groupé 5 janv. 12 s','Pompes 5 janv. 30 rép.','Squat 5 févr. 120 kg × 5'):assert r in x,r
     dehors=[u for u in res if not u.startswith('file:')];assert not dehors,dehors;assert await g.evaluate("document.fonts.check('600 20px Prompt')")
     print('OK');await b.close()
 asyncio.run(main())

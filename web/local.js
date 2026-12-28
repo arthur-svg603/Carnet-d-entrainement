@@ -48,7 +48,11 @@ async function mesures(i,force){
     // Jour en cours : le total de Garmin s'arrête à la dernière synchronisation, celui de Santé Connect est complété jusqu'à maintenant
     jours.set(d,{id:d,...h,...g,...(d===i.newest&&h?.kcal!=null?{kcal:h.kcal}:g.kcal!=null?{trou:0}:{})});
   }
-  if(refus&&!(lie&&jours.size))throw refus;
+  // Ni montre ni app de santé : pas comptés par le téléphone. L'autorisation n'est demandée que si aucun pas n'est arrivé d'ailleurs
+  const [y,mo,j]=i.newest.split('-'),il7=new Date(Date.UTC(y,mo-1,j-7)).toISOString().slice(0,10),recus=[...jours.values()].some(x=>x.steps>0&&x.id>=il7);let tel={};
+  if(A.pas)try{const p='p'+ ++nReq;tel=await demande(p,()=>A.pas(p,force&&!recus))}catch{}
+  for(const[d,n]of Object.entries(tel.jours||{}))if(n>0&&!jours.get(d)?.steps)jours.set(d,{id:d,...jours.get(d),steps:n});
+  if(refus&&!jours.size&&!tel.actif)throw refus;
   return[...jours.values()];
 }
 

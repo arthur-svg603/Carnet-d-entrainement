@@ -33,7 +33,7 @@ Il faut **Android 14 ou plus récent**, à jour.
 1. Dans l'app de ta montre, active le partage vers **Santé Connect**.
 2. Dans le carnet, appuie sur **Actualiser** et accepte les accès demandés.
 
-Selon la montre, le carnet lit les pas, les calories, le sommeil, la fréquence cardiaque de repos, la VFC, le poids et les courses. Avec Android 10 à 13, tout se saisit à la main.
+Selon la montre, le carnet lit les pas, les calories, le sommeil, la fréquence cardiaque de repos, la VFC, le poids et les courses. Si aucune app ne donne tes pas, ou avec Android 10 à 13, le carnet lit lui-même le compteur du téléphone : il te demande l'accès à ton activité physique, puis relève tes pas quand tu l'ouvres. Ouvre-le chaque jour pour des totaux justes. Le reste se saisit alors à la main.
 
 ## Relier Garmin (Android, facultatif)
 

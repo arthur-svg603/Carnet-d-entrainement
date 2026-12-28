@@ -3,9 +3,11 @@ package fr.carnet.entrainement;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.hardware.*;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
+import android.os.*;
+import android.provider.Settings;
 import android.util.AtomicFile;
 import android.webkit.*;
 import java.io.*;
@@ -15,7 +17,10 @@ import org.json.*;
 
 public class MainActivity extends Activity {
     private static final String PAGE = "file:///android_asset/index.html";
-    private static final int ACCES = 1, SAUVER = 2, OUVRIR = 3;
+    private static final int ACCES = 1, SAUVER = 2, OUVRIR = 3, MARCHE = 4;
+    private static final String COMPTER = android.Manifest.permission.ACTIVITY_RECOGNITION;
+    private static SensorEventListener garde; // garde le compteur du téléphone allumé tant que l'app est en mémoire
+    private String attentePas;
     private WebView w;
     private String aSauver;
     private String[] attente; // lecture mise de côté pendant la demande d'autorisation
@@ -67,7 +72,54 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private boolean peutCompter() { return checkSelfPermission(COMPTER) == PackageManager.PERMISSION_GRANTED; }
+
+    /** Lit le compteur de pas du téléphone, note l'écart depuis la dernière fois et rend les pas de chaque jour. */
+    private void lirePas(String id) {
+        SensorManager m = getSystemService(SensorManager.class);
+        Sensor s = m.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (s == null || !peutCompter()) { rendPas(id, false, null); return; }
+        if (garde == null) {
+            garde = new SensorEventListener() {
+                @Override public void onSensorChanged(SensorEvent e) { }
+                @Override public void onAccuracyChanged(Sensor x, int n) { }
+            };
+            ((SensorManager) getApplicationContext().getSystemService(SENSOR_SERVICE)).registerListener(garde, s, SensorManager.SENSOR_DELAY_NORMAL);
+        }
+        Handler h = new Handler(Looper.getMainLooper());
+        SensorEventListener[] l = new SensorEventListener[1];
+        Runnable tard = () -> { m.unregisterListener(l[0]); rendPas(id, true, null); }; // capteur muet : on rend ce qui est déjà noté
+        l[0] = new SensorEventListener() {
+            private boolean fini;
+            @Override public void onSensorChanged(SensorEvent e) {
+                if (fini) return;
+                fini = true; h.removeCallbacks(tard); m.unregisterListener(this); rendPas(id, true, (long) e.values[0]);
+            }
+            @Override public void onAccuracyChanged(Sensor x, int n) { }
+        };
+        h.postDelayed(tard, 3000);
+        m.registerListener(l[0], s, SensorManager.SENSOR_DELAY_FASTEST);
+    }
+
+    private void rendPas(String id, boolean actif, Long compteur) {
+        AtomicFile f = new AtomicFile(new File(getNoBackupFilesDir(), "pas"));
+        Pas pas = new Pas();
+        try (InputStream in = f.openRead()) { pas.charger(in); }
+        catch (FileNotFoundException e) { /* premier relevé */ }
+        catch (IOException | IllegalArgumentException e) { android.util.Log.w("Carnet", e); pas = new Pas(); }
+        if (compteur != null) {
+            long t = System.currentTimeMillis();
+            pas.releve(compteur, t, Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0), t - SystemClock.elapsedRealtime());
+            FileOutputStream o = null;
+            try { o = f.startWrite(); pas.ecrire(o); f.finishWrite(o); }
+            catch (IOException e) { f.failWrite(o); android.util.Log.w("Carnet", e); }
+        }
+        try { repond(id, new JSONObject().put("actif", actif).put("jours", new JSONObject(pas.jours()))); }
+        catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == MARCHE && attentePas != null) { String id = attentePas; attentePas = null; lirePas(id); return; }
         if (code != ACCES || attente == null) return;
         String[] a = attente; attente = null;
         if (Sante.unAcces(this)) lire(a[0], a[1], a[2]); else erreur(a[0], "refus");
@@ -144,6 +196,15 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://connect.garmin.com/app/settings/personalApiToken"))); }
                 catch (android.content.ActivityNotFoundException e) { android.util.Log.w("Carnet", "pas de navigateur"); }
+            });
+        }
+
+        @JavascriptInterface public void pas(String id, boolean demander) {
+            runOnUiThread(() -> {
+                if (!demander || peutCompter() || getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null) { lirePas(id); return; }
+                if (attentePas != null) erreur(attentePas, "refus");
+                attentePas = id;
+                requestPermissions(new String[]{COMPTER}, MARCHE);
             });
         }
 
