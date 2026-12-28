@@ -89,6 +89,7 @@ cg.innerHTML=`<h3>Garmin (facultatif)</h3>`+(lie?`<p class="soft">Ton compte est
 <button type="button" class="go" id="ga-ok">Relier mon compte</button>`)+`<p class="soft" id="ga-m" role="status"></p>
 <p class="soft">Ta clé est personnelle : ne la donne à personne. Elle reste dans ce téléphone, n'est envoyée qu'à Garmin et n'est pas dans tes sauvegardes. Cette app n'est pas liée à Garmin.</p>`;
 carte.before(cg);
+for(const t of['input','change'])cg.addEventListener(t,e=>e.stopPropagation()); // l'écran des réglages enregistre tout champ qu'il voit : jamais la clé
 const E=i=>document.getElementById(i),dit=t=>E('co-m').textContent=t;let prete=null;
 const fin=()=>{prete=null;E('co-c').hidden=true};
 if(!A)carte.hidden=true;

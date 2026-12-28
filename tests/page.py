@@ -45,12 +45,12 @@ async def main():
     # Garmin : clé refusée, puis acceptée, puis expirée, puis retirée
     net=lambda t:t.replace('\n',' ').replace('\u202f',' ').replace('\xa0',' ')
     await g.goto(U);await g.click('#roue');assert not await g.locator('[data-k=score]').count();await g.click('#ga-page');assert await g.evaluate('PAGE')==1
-    await g.fill('#ga-cle','mauvaise');await g.click('#ga-ok');await g.locator('#ga-m',has_text='refuse cette clé').wait_for()
+    await g.fill('#ga-cle','123456789');await g.dispatch_event('#ga-cle','change');await g.click('#ga-ok');await g.locator('#ga-m',has_text='refuse cette clé').wait_for()
     await g.fill('#ga-cle',' bon\tne ');await g.click('#ga-ok');await g.locator('#ga-non').wait_for(state='attached')
     await g.locator('#j-tuiles',has_text='87 / 100').wait_for();x=net(await g.inner_text('#j-tuiles'));print(x);assert '61 ms' in x and '3 300' in x and '1 560 kcal' in x
     await g.click('#j-prec');x=net(await g.inner_text('#j-tuiles'));print(x);assert '2 370 kcal' in x
-    await g.click('#roue');await g.click('#co-s');await g.wait_for_timeout(50);assert 'bonne' not in await g.evaluate('FICHIER') and 'bonne' not in await g.content()
-    await g.evaluate("sessionStorage.G='2'");await g.goto(U);await g.locator('#t-journee .g-etat',has_text='ta clé a expiré').wait_for();assert '87 / 100' in net(await g.inner_text('#j-tuiles'))
+    await g.click('#roue');await g.click('#co-s');await g.wait_for_timeout(50);x=await g.evaluate('FICHIER');assert 'bonne' not in x and '123456789' not in x and 'cle"' not in x and 'bonne' not in await g.content(),x
+    await g.evaluate("sessionStorage.G='2'");await g.click('#re-x');await g.click('#j-suiv');await g.click('#t-journee .g-maj');await g.locator('#t-journee .g-etat',has_text='ta clé a expiré').wait_for();assert '87 / 100' in net(await g.inner_text('#j-tuiles'))
     await g.click('#roue');await g.click('#ga-non');await g.locator('#ga-ok').wait_for(state='attached');await g.wait_for_timeout(200);assert '87' not in await g.inner_text('#j-tuiles')
     # Android 13
     await g.evaluate('VER=33');await g.click('#t-journee .g-maj');await g.wait_for_timeout(80);print(await g.inner_text('#t-journee .g-etat'))
