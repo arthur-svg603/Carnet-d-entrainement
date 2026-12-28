@@ -24,8 +24,10 @@ jobs:
           javac -d /tmp/essai app/fr/carnet/entrainement/{Calories,Garmin}.java tests/*.java
           java -cp /tmp/essai fr.carnet.entrainement.TestCalories && java -cp /tmp/essai fr.carnet.entrainement.TestGarmin
           python3 prepare.py
-          pip install -q playwright==1.66.1 && python3 -m playwright install --with-deps chromium > /dev/null
+          pip install -q playwright==1.66.1 && python3 -m playwright install --with-deps chromium webkit > /dev/null
           python3 tests/page.py
+          python3 tests/web.py
+          NAVIGATEUR=webkit python3 tests/web.py
       - name: Compiler et signer
         env:
           CLE_B64: ${{ secrets.CLE_B64 }}
@@ -48,3 +50,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v1.$VERSION" carnet.apk --target "$GITHUB_SHA" --title "Carnet 1.$VERSION" --notes "Télécharge carnet.apk ci-dessous, puis ouvre-le sur ton téléphone. Tes données sont gardées si tu as déjà l'app."
+      - name: Mettre en ligne la version iPhone
+        if: env.PUBLIER == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site && touch .nojekyll && git init -qb gh-pages && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Version 1.$VERSION"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages

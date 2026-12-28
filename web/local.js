@@ -76,11 +76,11 @@ function lisDocs(t){
   return o.docs;
 }
 const carte=document.createElement('div');carte.className='carte';carte.id='copie';
-carte.innerHTML=`<h3>Sauvegarde</h3><p class="soft">Tes données sont seulement dans ce téléphone. Crée une copie de temps en temps, et avant de changer de téléphone.</p>
+carte.innerHTML=`<h3>Sauvegarde</h3><p class="soft">Tes données sont seulement dans ce téléphone. Crée une copie de temps en temps, et avant de changer de téléphone${A?.garminConnecter?'':' ou de retirer l\'icône de l\'écran d\'accueil'}.</p>
 <div class="two"><button type="button" id="co-s">Sauvegarder</button><button type="button" id="co-r">Restaurer</button></div>
 <p class="soft" id="co-m" role="status"></p><div class="two" id="co-c" hidden><button type="button" id="co-non">Annuler</button><button type="button" class="go" id="co-oui">Remplacer</button></div>`;
 document.getElementById('dico').before(carte);
-const cg=document.createElement('div');cg.className='carte';cg.id='garmin';cg.hidden=!A;
+const cg=document.createElement('div');cg.className='carte';cg.id='garmin';cg.hidden=!A?.garminConnecter;
 cg.innerHTML=`<h3>Garmin (facultatif)</h3>`+(lie?`<p class="soft">Ton compte est relié. Score de sommeil, VFC et fréquence cardiaque de repos viennent directement de Garmin.</p><button type="button" id="ga-non">Retirer ma clé</button>`
 :`<p class="soft">Ajoute ton score de sommeil, ta VFC et ta fréquence cardiaque de repos, que Garmin n'envoie pas à Santé Connect.</p>
 <ol class="soft" style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Ouvre la page de Garmin et connecte-toi.</li><li>Choisis <b>Create Key</b>, lis les conditions, puis choisis une durée. Un an est le maximum.</li><li>Copie la clé. Garmin ne l'affiche qu'une fois.</li><li>Colle-la ici.</li></ol>

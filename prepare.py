@@ -1,5 +1,5 @@
-"""Fabrique la page de l'app à partir de celle du carnet. Chaque texte à changer doit exister : sinon la fabrication s'arrête."""
-import pathlib, re, shutil, sys
+"""Fabrique la page de l'app Android (assets) et la version iPhone (site) à partir de celle du carnet. Chaque texte à changer doit exister : sinon la fabrication s'arrête."""
+import hashlib, json, pathlib, re, shutil, sys
 ici = pathlib.Path(__file__).parent
 s = (ici / 'web/source.html').read_text()
 def r(a, b, n=1):
@@ -44,4 +44,24 @@ for mot in ('Garmin', 'AskMyCoach', 'https://'):
 sortie = ici / 'assets'; shutil.rmtree(sortie, ignore_errors=True); sortie.mkdir()
 (sortie / 'index.html').write_text(s)
 for f in [*(ici / 'web').glob('*.woff2'), ici / 'web/local.js', ici / 'web/LICENCE-police-Prompt.txt']: shutil.copy(f, sortie)
-print('assets prêts')
+
+# --- Version iPhone : même page, tout se saisit à la main
+r('<script src="local.js"></script>', '<script src="web.js"></script>\n<script src="local.js"></script>')
+r('<meta name="viewport" content="width=device-width,initial-scale=1">', """<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Carnet">
+<meta name="theme-color" content="#fff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#120811" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-180.png">
+<style>.row:has(>.g-maj){display:none}</style>""")
+r("Synchronise ta montre, puis appuie sur Actualiser.", "Appuie sur une case pour la remplir.")
+r("Calories du jour : à remplir seulement si ta montre ne les envoie pas, une fois la journée finie.", "Calories du jour : recopie le total de ta montre, une fois la journée finie.")
+r("...(claude.lie?{score:'Score de sommeil'}:{}),", "score:'Score de sommeil',")
+r("const MES={", "const MES={score:['Score de sommeil','sur 100',1,100],")
+r('<label>VFC de nuit (ms)<', '<label>Score de sommeil<input id="c-score" inputmode="numeric"></label>\n        <label>VFC de nuit (ms)<')
+site = ici / 'site'; shutil.rmtree(site, ignore_errors=True); site.mkdir()
+(site / 'index.html').write_text(s)
+for f in (ici / 'web').iterdir():
+    if f.name not in ('source.html', 'sw.js'): shutil.copy(f, site)
+fichiers = sorted(f.name for f in site.iterdir() if f.suffix != '.txt' and f.name != 'index.html')
+version = hashlib.sha256(b''.join((site / f).read_bytes() for f in ['index.html', *fichiers])).hexdigest()[:12]
+(site / 'sw.js').write_text((ici / 'web/sw.js').read_text().replace('VERSION', version).replace('FICHIERS', json.dumps(['./', *fichiers])))
+print('assets et site prêts')
